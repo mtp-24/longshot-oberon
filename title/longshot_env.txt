@@ -44,6 +44,8 @@ RX_VK_UP_SHARPEN=15
 # the texture detail follows the upscaler's real resolution, a touch sharper than the game's own
 RX_VK_FSR_LOD=1
 RX_VK_DLSS_LOD_OFFSET=-1.5
+# rain, smoke, fire, sparks and water distortion kept by FSR 3.1's upscaling instead of averaged away (its reactive mask)
+RX_VK_REACTIVE=1
 # the game's handheld settings used docked too, for GPU and memory room: its LOD start distance (LodStartDistCoef),
 # its handheld foliage and undergrowth (HandheldAggressive) and its volume fog resolution (VolumeFogResScale).
 # yours: 0 for the docked ones (more GPU work and memory)
