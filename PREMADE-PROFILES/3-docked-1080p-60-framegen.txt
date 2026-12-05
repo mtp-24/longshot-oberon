@@ -27,8 +27,8 @@ RX_VK_FRAMEGEN=1
 RX_VK_FSR_FG=1
 RX_VK_FG_HUD=1
 RX_VK_FG_SNAP=1
-# low latency pacing: 1 shows each frame a few ms sooner, 0 is the steadier one we ship with
-RX_VK_FG_LOWLAT=0
+# low latency pacing: 1 shows each frame a few ms sooner
+RX_VK_FG_LOWLAT=1
 RX_VK_MIHAWKGEN=0
 
 # ---- motion blur (yours: 0-100, 0 off) ----

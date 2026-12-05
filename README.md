@@ -45,7 +45,7 @@ RDNA2-class GPU driven through RADV, Mesa's Vulkan driver, built for the console
 The game's ARM64 code is translated to C ahead of time and compiled for the console's Zen 2 CPU. The game's NVN graphics
 calls are recorded and replayed through Vulkan, and its shaders are translated to SPIR-V. Nothing is emulated at run time.
 
-**The builder.** This repository holds no game files. Its release zip (`longshot-oberon-3.0.0.zip`) carries the source
+**The builder.** This repository holds no game files. Its release zip (`longshot-oberon-3.0.1.zip`) carries the source
 and every tool the build needs, prebuilt for Linux and for Windows: the compiler, Python, the PS5 payload SDK, the graphics
 driver, FFmpeg and the rest. Put your own game file in the unzipped `longshot_oberon` folder and run the builder for your
 system, `bash build.sh` on Linux or WSL, or double-click `build.cmd` on Windows. Both make the same `eboot.bin` from the
@@ -124,6 +124,9 @@ Median 1,631 draws a frame in those runs. Routes differ between runs and version
 - **The first start or two after the shader preparation can show a black title screen.** Press a button and the title
   menu should come up; if not, close the title and start it again (it can take two or three tries). It doesn't happen
   again once the cache has been read. Nothing needs to be deleted or rebuilt. The builder prints this at the end too.
+- **Frame generation needs AMD FSR 3.1 as the upscaler.** With the game's own upscaler or Off, frame generation gets
+  only the camera's motion, not the characters': Link and NPCs ghost on the made frames. Keep the Upscaler row on
+  **AMD FSR 3.1** (the shipped `longshot_options.ini` has it) while frame generation is on.
 - **Frame generation and glowing effects:** a dead Poe's soul, Navi's halo and some flames can ghost or double on the
   made frames when they move fast. They're see-through particles with no motion of their own for FSR 3.1 to follow.
   An experimental fix (`RX_VK_FG_FX=1`) is in the code but off: it made the game judder when a Poe was on screen.
@@ -165,15 +168,15 @@ Median 1,631 draws a frame in those runs. Routes differ between runs and version
 
 ### Build the title
 
-1. Download the release zip (`longshot-oberon-3.0.0.zip`) from the [Releases](../../releases) page. On plain Windows,
+1. Download the release zip (`longshot-oberon-3.0.1.zip`) from the [Releases](../../releases) page. On plain Windows,
    skip to [Build on Windows](#build-on-windows-no-wsl).
 2. Unzip it **inside Linux or WSL** (your Linux home folder, not a Windows drive: it builds several times faster there).
    On WSL, open *Ubuntu* and run:
    ```bash
    cd ~
-   cp /mnt/c/Users/<you>/Downloads/longshot-oberon-3.0.0.zip .
+   cp /mnt/c/Users/<you>/Downloads/longshot-oberon-3.0.1.zip .
    sudo apt install -y unzip    # if unzip is missing
-   unzip longshot-oberon-3.0.0.zip
+   unzip longshot-oberon-3.0.1.zip
    cd longshot_oberon
    ```
 3. Build, giving it your game file (a Windows path is under `/mnt/<drive>/`):
@@ -494,7 +497,7 @@ The [release zip](#build-the-title) is this repository plus `deps/`. To build fr
 git clone https://github.com/rimidalv333/longshot-oberon.git
 cd longshot-oberon
 # take deps/ from the release zip of the same version (it holds the Linux and the Windows tools):
-unzip -q ../longshot-oberon-3.0.0.zip 'longshot_oberon/deps/*' -d /tmp/lo && mv /tmp/lo/longshot_oberon/deps .
+unzip -q ../longshot-oberon-3.0.1.zip 'longshot_oberon/deps/*' -d /tmp/lo && mv /tmp/lo/longshot_oberon/deps .
 bash build.sh /path/to/oot.nup    # or, on Windows, build.cmd
 ```
 

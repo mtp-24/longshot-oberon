@@ -13,7 +13,7 @@ in brackets, and `AUDIT.md`).
 - **IMPORT_EVICT_FIX**: the game's memory pool imports thrashing on pause-menu exits and turn-backs (§20).
 - **ZONE_FULL_LOAD**: textures of an area loaded at full size and the old ones purged behind the black screen (§24).
 - **SWAP_TUNE**: the cold store aged active-area memory out after 60 s (a 121 ms hitch); 180 s now (§27).
-- **MC1**: the world unloading after the Load menu, see [01](01-world-unload-after-load-menu.pdf) (§37).
+- **MC1**: the world unloading after the Load menu (§37).
 
 ## Visual bugs
 - **CM2b, LIGHT_HIST, HANDLE_ALIGN**: Bongo Bongo's and the water's 15 Hz flashing, the cubemap rounds' alignment (§15, §16).
