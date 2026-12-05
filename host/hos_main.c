@@ -1402,7 +1402,6 @@ static float oot_load_float(Ctx *c, uint64_t addr) {
 static _Thread_local uint64_t flight_transform_controller;
 static _Thread_local uint64_t flight_pose_actor;
 static _Thread_local float flight_transform_yaw;
-static int64_t flight_player_seen;
 
 /* Link's controller (vtable 0x84c54f10, the one OneShotPhysicsCctChangePosition moves) from his components, 0 when the chain
    is not there */
@@ -1456,7 +1455,6 @@ static void oot_update_player_cheats(Ctx *c, uint64_t actor, uint64_t components
     if (flying && oot_event_playing(c)) flying = 0;
     if (!flying) flying_actor = 0;
     const int64_t now = hos_now_ns();
-    __atomic_store_n(&flight_player_seen, now, __ATOMIC_RELAXED);
     if (marked_actor != actor || now - last_player_tick > 2000000000LL) marked_controller = 0;
     last_player_tick = now;
     int action = rx_option(HOS_OPT_CHEAT_ACTION, 0);
@@ -1584,17 +1582,22 @@ static void oot_update_player_cheats(Ctx *c, uint64_t actor, uint64_t components
 }
 #endif
 
+/* When Link was last updated (hos_oot_lift_player). On every platform: the Skip title screen row's presses stop by it
+   (host/oot_autoload.c). It was part of the debug tools, which the PS5 build leaves out, so on the console the player was
+   never seen and A went on being pressed in play, every 2 s, until the row gave up at 120 s */
+static int64_t oot_player_seen_ns;
+
 int hos_oot_player_seen(void) {
-#if defined(_WIN32) || defined(__linux__)   /* (the debug tools: host/posix has what they call) */
-    const int64_t seen = __atomic_load_n(&flight_player_seen, __ATOMIC_RELAXED);
+    const int64_t seen = __atomic_load_n(&oot_player_seen_ns, __ATOMIC_RELAXED);
     return seen && hos_now_ns() - seen < 250000000;
-#else
-    return 0;
-#endif
 }
 
 int hos_oot_flight_shortcut_ready(void) {
+#if defined(_WIN32) || defined(__linux__)   /* (the debug tools: host/posix has what they call) */
     return hos_oot_player_seen();
+#else
+    return 0;
+#endif
 }
 
 #if defined(_WIN32) || defined(__linux__)   /* (the debug tools: host/posix has what they call) */
@@ -1770,11 +1773,15 @@ void hos_oot_lift_player(Ctx *c, uint64_t actor) {
     oot_camera_note();   /* (LS2: on every platform, before the debug tools' part) */
 #if defined(_WIN32) || defined(__linux__)   /* (the debug tools: host/posix has what they call) */
     flight_pose_actor = 0;
+#endif
+    /* (on every platform: this is Link, so the player is running; hos_oot_player_seen) */
     if (recomp_load64(c, actor) != 0x84b45e18ULL) return;
     const uint64_t components = recomp_load64(c, actor + 624);
     const uint64_t movement = components ? recomp_load64(c, components + 800) : 0;
     if (movement < HOS_HEAP_BASE + 0x1d50 || recomp_load64(c, movement + 24) != actor ||
         !hos_oot_is_player(c, movement - 0x1d50)) return;
+    __atomic_store_n(&oot_player_seen_ns, hos_now_ns(), __ATOMIC_RELAXED);
+#if defined(_WIN32) || defined(__linux__)   /* (the debug tools: host/posix has what they call) */
     if (!oot_event_playing(c)) hos_oot_opening(c, 3);   /* the opening has let Link go: later events keep their own skip */
 
     // Link can be updated by different guest workers on successive frames.
@@ -1784,9 +1791,6 @@ void hos_oot_lift_player(Ctx *c, uint64_t actor) {
     void hos_oot_state_tap(uint64_t actor);   /* the control bridge's copied snapshot and per-connection samples */
     hos_oot_state_tap(actor);
     ReleaseSRWLockExclusive(&cheats_lock);
-#else
-    (void)c;
-    (void)actor;
 #endif
 }
 
