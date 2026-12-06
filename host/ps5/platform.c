@@ -347,6 +347,17 @@ pad_player_vibrate(int player, float large, float small)
    (void)scePadSetVibration(state->handle, motors);
 }
 
+bool
+pad_player_ids(int player, int32_t *user, int32_t *handle)
+{
+   const struct pad_player_state *state = pad_state(player);
+   if (state == NULL)
+      return false;
+   *user = state->user;
+   *handle = state->handle;
+   return true;
+}
+
 void
 pad_vibrate(float large, float small)
 {
@@ -375,6 +386,7 @@ pad_light_bar(uint8_t r, uint8_t g, uint8_t b)
 #define AUDIO_ALREADY_INITIALISED ((int)0x8026000e)
 
 static int32_t audio_port = -1;
+static int audio_channels_open; /* 2 or 8 while the port is open */
 static pthread_t audio_thread;
 static atomic_bool audio_running;
 static audio_fill_fn audio_fill;
@@ -384,7 +396,7 @@ static void *
 audio_main(void *unused)
 {
    (void)unused;
-   static int16_t grain[AUDIO_GRAIN * 2] __attribute__((aligned(64)));
+   static int16_t grain[AUDIO_GRAIN * 8] __attribute__((aligned(64))); /* (room for the 8-channel port) */
    unsigned errors = 0;
    while (atomic_load(&audio_running)) {
       audio_fill(grain, AUDIO_GRAIN, audio_user);
@@ -400,22 +412,52 @@ audio_main(void *unused)
    return NULL;
 }
 
+/* sceAudioOutOpen's formats: 16-bit stereo, and 16-bit 8-channel (the order the console's 5.1 takes: FL FR FC LFE, then
+ * the surround pair; the last pair stays silent for 5.1). (Longshot Oberon) */
+#define AUDIO_S16_STEREO 1
+#define AUDIO_S16_8CH 2
+
 bool
 audio_start(audio_fill_fn fill, void *user)
 {
+   return audio_start_channels(fill, user, 2) != 0;
+}
+
+int
+audio_port_channels(void)
+{
+   return audio_port >= 0 ? audio_channels_open : 0;
+}
+
+int
+audio_start_channels(audio_fill_fn fill, void *user, int channels)
+{
    if (audio_port >= 0 || fill == NULL)
-      return false;
+      return 0;
    const int init = sceAudioOutInit();
    if (init < 0 && init != AUDIO_ALREADY_INITIALISED) {
       say("audio: sceAudioOutInit 0x%08x", (unsigned)init);
-      return false;
+      return 0;
    }
-   /* The system user's main port: 256 frames, 48 kHz, 16-bit stereo. */
-   audio_port = sceAudioOutOpen(0xff, 0, 0, AUDIO_GRAIN, 48000, 1);
+   /* The system user's main port: 256 frames, 48 kHz, 16-bit, 8 channels when asked and taken, else stereo. */
+   audio_channels_open = 2;
+   if (channels > 2) {
+      audio_port = sceAudioOutOpen(0xff, 0, 0, AUDIO_GRAIN, 48000, AUDIO_S16_8CH);
+      if (audio_port >= 0)
+         audio_channels_open = 8;
+      else {
+         static bool said; /* (nn_audio opens its output again now and then: said once) */
+         if (!said)
+            say("audio: the 8-channel port was refused (0x%08x): stereo", (unsigned)audio_port);
+         said = true;
+      }
+   }
+   if (audio_channels_open == 2)
+      audio_port = sceAudioOutOpen(0xff, 0, 0, AUDIO_GRAIN, 48000, AUDIO_S16_STEREO);
    if (audio_port < 0) {
       say("audio: sceAudioOutOpen 0x%08x", (unsigned)audio_port);
       audio_port = -1;
-      return false;
+      return 0;
    }
    audio_fill = fill;
    audio_user = user;
@@ -425,10 +467,10 @@ audio_start(audio_fill_fn fill, void *user)
       atomic_store(&audio_running, false);
       (void)sceAudioOutClose(audio_port);
       audio_port = -1;
-      return false;
+      return 0;
    }
-   say("audio: 48 kHz stereo on port %d", (int)audio_port);
-   return true;
+   say("audio: 48 kHz %s on port %d", audio_channels_open == 8 ? "5.1 (8-channel port)" : "stereo", (int)audio_port);
+   return audio_channels_open;
 }
 
 void

@@ -132,7 +132,9 @@ int hos_sdl_wait_event(HosSdlEvent *e, int timeout_ms) {
 }
 
 /* ---- sound: the platform's thread asks for 256 frames at a time; the game's stream is pulled in its own format and
-   brought to 48 kHz stereo 16-bit (the first two channels; the game is asked for stereo: hos_sdl_audio_channels) ---- */
+   brought to 48 kHz 16-bit: the 8-channel port as the game's channels are (its 5.1), or stereo, folded down from more.
+   Auto asks the game for stereo (hos_sdl_audio_channels: the console cannot say what the TV or receiver takes); the
+   Insert menu's Audio output 5.1 or HOS_AUDIO_CHANNELS=6 asks for 5.1 ---- */
 static void (*audio_pull)(void *user, uint8_t *out, int len);
 static void *audio_user;
 static int audio_channels, audio_s16;
@@ -144,6 +146,7 @@ static inline float audio_sample(const uint8_t *buf, int i, int ch) {
                      : ((const float *)buf)[i * audio_channels + ch];
 }
 static inline int16_t audio_s16_of(float v) {
+    if (v != v) return 0;   /* (NaN: silence, not an undefined conversion) */
     v *= 32767.0f;
     return (int16_t)(v > 32767.0f ? 32767 : v < -32768.0f ? -32768 : v);
 }
@@ -153,6 +156,17 @@ static void audio_fill(int16_t *frames, int count, void *user) {
     const int frame_bytes = audio_channels * (audio_s16 ? 2 : 4);
     if (count > 256) count = 256;
     audio_pull(audio_user, buf, count * frame_bytes);
+    if (audio_port_channels() == 8) {
+        /* (Longshot Oberon) The 8-channel port: the game's channels as they are, in SDL's order, which is the port's for 5.1
+           (FL FR FC LFE BL BR); a stereo stream on the front pair; what the stream has not, silent. The console mixes it for
+           the TV or receiver its Audio Output settings name */
+        for (int i = 0; i < count; i++)
+            for (int c = 0; c < 8; c++)
+                frames[i * 8 + c] = c >= audio_channels ? 0
+                                  : audio_s16 ? ((const int16_t *)buf)[i * audio_channels + c]
+                                              : audio_s16_of(((const float *)buf)[i * audio_channels + c]);
+        return;
+    }
     if (audio_channels <= 2) {
         for (int i = 0; i < count; i++)
             for (int c = 0; c < 2; c++) {
@@ -178,8 +192,29 @@ static void audio_fill(int16_t *frames, int count, void *user) {
 int hos_sdl_audio_open(int freq, int channels, int s16, void (*pull)(void *user, uint8_t *out, int len), void *user) {
     if (freq != 48000) hos_log("ps5: the game's sound is %d Hz, played as 48000", freq);
     if (channels < 1 || channels > 8) return 0;
+    /* (Longshot Oberon) an output opened again (the game's sound reopens it) replaces the one playing: the port is the
+       console's one main output. A new output the console refuses gives the old one back as it was, so a failed open
+       leaves the working sound alone (nn_audio.c's output_probe_device counts on that) */
+    const int was = audio_port_channels();
+    void (*const was_pull)(void *, uint8_t *, int) = audio_pull;
+    void *const was_user = audio_user;
+    const int was_channels = audio_channels, was_s16 = audio_s16;
+    if (was) audio_stop();
     audio_pull = pull, audio_user = user, audio_channels = channels, audio_s16 = s16;
-    return audio_start(audio_fill, NULL);
+    /* 5.1 from the game (the Insert menu's Audio output 5.1, or HOS_AUDIO_CHANNELS=6) asks for the 8-channel port; a port
+       the console refuses is stereo, and the fold-down below plays the 5.1 on it. Only 5.1 goes to the 8-channel port as
+       it is (its slots are 5.1's); another layout is folded to stereo */
+    const int opened = audio_start_channels(audio_fill, NULL, channels == 6 ? 8 : 2);
+    if (opened) {
+        hos_log("ps5: sound: %d channels from the game on the console's %s output", channels, opened == 8 ? "8-channel (5.1)" : "stereo");
+        return 1;
+    }
+    if (was) {
+        audio_pull = was_pull, audio_user = was_user, audio_channels = was_channels, audio_s16 = was_s16;
+        if (!audio_start_channels(audio_fill, NULL, was))
+            hos_log("ps5: sound: the new output was refused and the old one did not open again");
+    }
+    return 0;
 }
 int hos_sdl_audio_channels(void) { return 2; }
 

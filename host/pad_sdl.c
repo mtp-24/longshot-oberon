@@ -161,6 +161,24 @@ static void hd_open(int i, void *gc) {
     hd_rumble_packet(HD_RUMBLE_PRO, n, n, pads[i].hd_sent);
 }
 
+#ifdef __PROSPERO__
+#include "ps5/haptics.h"
+/* (Longshot Oberon) The DualSense's HD rumble, each poll (host/ps5/haptics.c): both sides' values as a Switch controller
+   gets them (OoT's curve for its small amplitudes, then the menu's Rumble strength, kept to full drive as hd_rumble_encode
+   keeps it), set again every poll so a held rumble goes on. 1 when the actuators play it (the motor rumble is not sent),
+   0 when the path is off (HOS_PS5_HAPTICS=0) or failed: the two-motor rumble then. */
+static int ps5_haptics_poll(const float felt[3][4], int percent) {
+    if (!haptics_active()) return 0;
+    for (int s = 0; s < 2; s++) {
+        float scale = percent > 0 ? (float)percent / 100.0f : 0.0f;
+        const float top = felt[s][0] > felt[s][2] ? felt[s][0] : felt[s][2];
+        if (scale > 1.0f && top * scale > 1.0f) scale = top > 1.0f ? 1.0f : 1.0f / top;
+        haptics_set(s, felt[s][0] * scale, felt[s][1], felt[s][2] * scale, felt[s][3]);
+    }
+    return 1;
+}
+#endif
+
 /* A pad's HD rumble, each poll: its packet when due (hd_rumble_due). 1 when the pad plays HD rumble (the motor rumble
    is not sent to it); 0 when it does not, or SDL just refused it (then it gets the motor rumble from now on). side:
    the left side's bytes, the right's, and both merged (for a single Joy-Con, which has only one). */
@@ -381,8 +399,9 @@ static void pads_poll(void) {
         rumble_strength((uint16_t)rumble_low, (uint16_t)rumble_high, strength, motors);
         const uint16_t lo = motors[0], hi = motors[1];
         uint8_t side[3][4];   /* (the HD rumble pads': each side's bytes, then both merged for a single Joy-Con) */
+        float felt[3][4];     /* (each side's value as it is felt; on the PS5 the DualSense's actuators play it too) */
         {
-            float hv[2][4], felt[3][4];
+            float hv[2][4];
             AcquireSRWLockShared(&hd_lock);
             memcpy(hv, hd_values, sizeof hv);
             ReleaseSRWLockShared(&hd_lock);
@@ -469,6 +488,9 @@ static void pads_poll(void) {
                 if (sig != pads[i].input_sig) pads[i].input_sig = sig, pads[i].used_ns = now;
             }
             if (hd_poll(i, side, now)) continue;
+#ifdef __PROSPERO__
+            if (ps5_haptics_poll(felt, strength)) continue;
+#endif
             if (rumble_due(lo, hi, pads[i].rumble_lo, pads[i].rumble_hi, now, pads[i].rumble_ns)) {
                 hos_sdl_pad_rumble(gc, lo, hi, lo || hi ? 1000 : 0);
                 pads[i].rumble_lo = lo;

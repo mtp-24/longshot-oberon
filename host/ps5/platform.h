@@ -93,6 +93,9 @@ void pad_player_vibrate(int player, float large, float small);
 /* The light bar's colour. */
 void pad_light_bar(uint8_t r, uint8_t g, uint8_t b);
 void pad_player_light_bar(int player, uint8_t r, uint8_t g, uint8_t b);
+/* A player's user and pad handle while they have a controller (host/ps5/haptics.c opens the user's vibration port and
+ * sets the pad's vibration mode); false when they have none. */
+bool pad_player_ids(int player, int32_t *user, int32_t *handle);
 
 /* Sound: one 48 kHz output of interleaved stereo 16-bit samples. A thread of
  * its own calls fill for 256 frames at a time and blocks while the console
@@ -100,6 +103,13 @@ void pad_player_light_bar(int player, uint8_t r, uint8_t g, uint8_t b);
  * false when there is no output (the host reference build has none). */
 typedef void (*audio_fill_fn)(int16_t *frames, int count, void *user);
 bool audio_start(audio_fill_fn fill, void *user);
+/* (Longshot Oberon) The same with the port's channels: 2 (stereo) or 8, the main port's 8-channel format, which takes
+ * 5.1 in its first six channels (FL FR FC LFE BL BR) with the last two silent, and which the system sends to the TV or
+ * receiver as its Audio Output settings say. An 8-channel port the console refuses opens as stereo. Returns the
+ * channels opened (fill writes frames of that many), 0 when there is no output. */
+int audio_start_channels(audio_fill_fn fill, void *user, int channels);
+/* The channels of the open output (2 or 8), 0 when none is open. */
+int audio_port_channels(void);
 /* Stops the thread and closes the output; call it before what fill uses goes. */
 void audio_stop(void);
 
